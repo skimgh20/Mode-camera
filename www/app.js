@@ -45,6 +45,7 @@ const state = {
   recStartedAt: 0,
   recTimer: null,
   started: false,
+  busy: false, // 촬영/녹화 전환 중 중복 탭 방지
 };
 
 const $ = (id) => document.getElementById(id);
@@ -79,14 +80,16 @@ function renderControls() {
     r.querySelector('#mirrorBtn').onclick = () => { state.mirror = !state.mirror; renderControls(); };
   } else if (state.mode === 'concert') {
     const z = row(`<label>줌</label><input type="range" id="zoomRange" min="1" max="10" step="0.5" value="${state.zoom}"><span class="val" id="zoomVal">${state.zoom}x</span>`);
+    const zoomVal = z.querySelector('#zoomVal');
     z.querySelector('#zoomRange').oninput = (e) => {
       state.zoom = parseFloat(e.target.value);
-      $('zoomVal').textContent = state.zoom + 'x';
+      if (zoomVal) zoomVal.textContent = state.zoom + 'x';
     };
     const b = row(`<label>밝기</label><input type="range" id="brightRange" min="-50" max="50" step="5" value="${state.brightness}"><span class="val" id="brightVal">${state.brightness > 0 ? '+' : ''}${state.brightness}</span>`);
+    const brightVal = b.querySelector('#brightVal');
     b.querySelector('#brightRange').oninput = (e) => {
       state.brightness = parseInt(e.target.value, 10);
-      $('brightVal').textContent = (state.brightness > 0 ? '+' : '') + state.brightness;
+      if (brightVal) brightVal.textContent = (state.brightness > 0 ? '+' : '') + state.brightness;
       applyTint();
     };
   } else if (state.mode === 'vlog') {
@@ -108,23 +111,36 @@ function applyTint() {
   $('tint').style.background = tint;
 }
 
-async function startPreview(position) {
-  if (!CameraPreview) { msg('카메라 플러그인을 못 찾았어. 앱으로 실행해줘.'); return; }
-  try { await CameraPreview.stop(); } catch (e) { /* 처음엔 안 떠 있음 */ }
-  await CameraPreview.start({
-    position,
-    toBack: true,
-    enableZoom: true, // 핀치 줌
-    storeToFile: false,
-    width: window.screen.width,
-    height: window.screen.height,
-  });
-  state.position = position;
-  state.started = true;
+// 미리보기 시작/전환/복귀가 겹치면 stop/start가 엇갈려 죽을 수 있어 한 줄로 세운다.
+let previewChain = Promise.resolve();
+function startPreview(position) {
+  const run = async () => {
+    if (!CameraPreview) { msg('카메라 플러그인을 못 찾았어. 앱으로 실행해줘.'); return; }
+    state.started = false;
+    try { await CameraPreview.stop(); } catch (e) { /* 처음엔 안 떠 있음 */ }
+    await CameraPreview.start({
+      position,
+      toBack: true,
+      enableZoom: true, // 핀치 줌
+      storeToFile: false, // 플러그인이 파일로 저장하지 않게 (저장은 우리 코드만)
+      width: window.screen.width,
+      height: window.screen.height,
+    });
+    state.position = position;
+    state.started = true;
+    // 재시작하면 플래시 설정이 풀릴 수 있어 다시 적용한다.
+    if (state.flash !== 'off') {
+      try { await CameraPreview.setFlashMode({ flashMode: state.flash }); } catch (e) { /* 지원 안 하면 무시 */ }
+    }
+  };
+  previewChain = previewChain.then(run, run);
+  return previewChain;
 }
 
 async function setMode(mode) {
+  if (!MODES[mode]) return;
   if (state.recording) { msg('녹화 중에는 모드를 바꿀 수 없어.'); return; }
+  if (state.busy) { msg('촬영 중에는 모드를 바꿀 수 없어.'); return; }
   state.mode = mode;
   document.querySelectorAll('#tabs button').forEach((b) =>
     b.classList.toggle('on', b.dataset.mode === mode));
@@ -176,6 +192,7 @@ async function uprightCanvas(base64) {
     ctx.rotate(Math.PI / 2); // 시계방향 90도 (후면)
   }
   ctx.drawImage(bmp, 0, 0);
+  if (bmp.close) bmp.close();
   return canvas;
 }
 
@@ -200,16 +217,22 @@ async function processAndSave(base64) {
   }
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-  $('thumb').src = dataUrl;
+  const thumb = $('thumb');
+  thumb.src = dataUrl;
+  thumb.style.visibility = 'visible';
   if (Filesystem) {
     const name = `buga_${Date.now()}.jpg`;
-    await Filesystem.writeFile({
-      path: 'BugaCamera/' + name,
-      data: dataUrl.split(',')[1],
-      directory: 'DOCUMENTS',
-      recursive: true,
-    });
-    msg('저장했어 📸 (문서/BugaCamera)');
+    try {
+      await Filesystem.writeFile({
+        path: 'BugaCamera/' + name,
+        data: dataUrl.split(',')[1],
+        directory: 'DOCUMENTS',
+        recursive: true,
+      });
+      msg('저장했어 📸 (문서/BugaCamera)');
+    } catch (e) {
+      msg('찍긴 했는데 저장에 실패했어. 저장 공간을 확인해줘.');
+    }
   } else {
     msg('찍었어 📸');
   }
@@ -218,6 +241,7 @@ async function processAndSave(base64) {
 async function capture() {
   if (!CameraPreview) return;
   const shot = await CameraPreview.capture({ quality: 92 });
+  if (!shot || !shot.value) throw new Error('사진 데이터를 못 받음');
   await processAndSave(shot.value);
 }
 
@@ -240,7 +264,12 @@ async function saveVideoToDocuments(result) {
   if (!Filesystem) throw new Error('Filesystem 플러그인 없음');
   let name = '';
   const p = result && (result.videoFilePath || result.value || result.path);
-  if (typeof p === 'string' && p) name = p.split('/').pop();
+  if (typeof p === 'string' && p) {
+    // 캐시 하위 경로면 하위 폴더까지 유지해야 copy가 찾는다.
+    const marker = '/cache/';
+    const idx = p.lastIndexOf(marker);
+    name = idx >= 0 ? p.slice(idx + marker.length) : p.split('/').pop();
+  }
   if (!name) {
     // 경로를 못 받았으면 캐시에서 가장 최근 videoTmp*.mp4를 찾는다.
     const list = await Filesystem.readdir({ path: '', directory: 'CACHE' });
@@ -275,9 +304,16 @@ async function saveVideoToDocuments(result) {
 async function toggleRecord() {
   if (!CameraPreview) return;
   if (!state.recording) {
-    await CameraPreview.startRecordVideo({ position: state.position, withFlash: state.flash === 'torch' });
+    try {
+      await CameraPreview.startRecordVideo({ position: state.position, withFlash: state.flash === 'torch' });
+    } catch (e) {
+      msg('녹화를 시작 못 했어. 카메라/마이크 권한을 확인해줘.');
+      renderControls();
+      return;
+    }
     state.recording = true;
     state.recStartedAt = Date.now();
+    $('recTime').textContent = '● 00:00';
     $('recTime').style.display = 'block';
     state.recTimer = setInterval(() => {
       const s = Math.floor((Date.now() - state.recStartedAt) / 1000);
@@ -304,17 +340,23 @@ async function toggleRecord() {
 }
 
 $('shoot').onclick = async () => {
+  // 중복 탭으로 사진이 두 장 저장되는 것을 막는다.
+  if (state.busy) return;
+  state.busy = true;
   try {
     if (state.mode === 'vlog') { await toggleRecord(); return; }
     if (state.mode === 'selfie' && state.timerOn) await countdown(3);
     await capture();
   } catch (e) {
     msg('촬영에 실패했어. 카메라 권한을 확인해줘.');
+  } finally {
+    state.busy = false;
   }
 };
 
 $('flip').onclick = async () => {
   if (state.recording) { msg('녹화 중에는 전환할 수 없어.'); return; }
+  if (state.busy) { msg('촬영 중에는 전환할 수 없어.'); return; }
   try {
     await startPreview(state.position === 'front' ? 'rear' : 'front');
   } catch (e) { msg('카메라 전환에 실패했어.'); }
@@ -323,12 +365,20 @@ $('flip').onclick = async () => {
 $('flashBtn').onclick = async () => {
   const order = ['off', 'auto', 'on', 'torch'];
   const labels = { off: '⚡ 끔', auto: '⚡ 자동', on: '⚡ 켬', torch: '🔦 손전등' };
-  state.flash = order[(order.indexOf(state.flash) + 1) % order.length];
-  $('flashBtn').textContent = labels[state.flash];
-  $('flashBtn').classList.toggle('on', state.flash !== 'off');
-  if (CameraPreview) {
-    try { await CameraPreview.setFlashMode({ flashMode: state.flash }); }
-    catch (e) { msg('이 카메라는 그 플래시 모드를 지원 안 해.'); }
+  const prev = state.flash;
+  const next = order[(order.indexOf(prev) + 1) % order.length];
+  const apply = (v) => {
+    state.flash = v;
+    $('flashBtn').textContent = labels[v];
+    $('flashBtn').classList.toggle('on', v !== 'off');
+  };
+  apply(next);
+  if (CameraPreview && state.started) {
+    try { await CameraPreview.setFlashMode({ flashMode: next }); }
+    catch (e) {
+      apply(prev); // 실패하면 표시와 실제 상태가 어긋나지 않게 되돌린다.
+      msg('이 카메라는 그 플래시 모드를 지원 안 해.');
+    }
   }
 };
 
@@ -347,10 +397,18 @@ document.querySelectorAll('#tabs button').forEach((b) => {
 // 다른 앱 갔다 돌아오면 미리보기가 죽어 있어서 다시 켠다.
 let restarting = false;
 async function restartPreview() {
-  if (restarting || state.recording || !state.started) return;
+  // started가 false여도(권한 허용하고 돌아온 경우 등) 다시 켜본다.
+  if (restarting || state.recording || state.busy) return;
   restarting = true;
-  try { await startPreview(state.position); } catch (e) { /* 다음 복귀 때 다시 시도 */ }
-  restarting = false;
+  try {
+    await startPreview(state.position);
+  } catch (e) {
+    // 카메라가 아직 안 풀렸을 수 있어 잠깐 뒤 한 번 더 시도한다.
+    await new Promise((res) => setTimeout(res, 600));
+    try { await startPreview(state.position); } catch (e2) { /* 다음 복귀 때 다시 시도 */ }
+  } finally {
+    restarting = false;
+  }
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') restartPreview();

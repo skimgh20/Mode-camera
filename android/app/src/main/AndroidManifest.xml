@@ -22,14 +22,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <intent-filter>
-                <action android:name="android.media.action.IMAGE_CAPTURE" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.media.action.VIDEO_CAPTURE" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
+            <!-- 기본 카메라 앱으로 지정되게 하는 인텐트.
+                 IMAGE_CAPTURE/VIDEO_CAPTURE는 호출 앱에 결과를 돌려줘야 해서,
+                 결과 반환을 구현하기 전에는 넣지 않는다(넣으면 호출 앱이 사진을 못 받음). -->
             <intent-filter>
                 <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
                 <category android:name="android.intent.category.DEFAULT" />
