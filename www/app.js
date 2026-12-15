@@ -332,6 +332,13 @@ $('flashBtn').onclick = async () => {
   }
 };
 
+let settingsOpen = false;
+$('settingsBtn').onclick = () => {
+  settingsOpen = !settingsOpen;
+  $('controls').style.display = settingsOpen ? 'block' : 'none';
+  $('settingsBtn').classList.toggle('on', settingsOpen);
+};
+
 document.querySelectorAll('#tabs button').forEach((b) => {
   b.onclick = () => setMode(b.dataset.mode);
 });
