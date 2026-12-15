@@ -161,15 +161,19 @@ async function uprightCanvas(base64) {
   const portraitScreen = window.innerHeight >= window.innerWidth;
   const landscapePhoto = bmp.width > bmp.height;
   // 세로로 들고 찍었는데 사진이 가로로 누워 있으면 90도 돌려 세운다.
-  // 실기기(S25 Ultra 전면) 확인: 누운 사진은 머리 위쪽이 왼쪽이라 시계방향 회전이 맞다.
+  // 실기기(S25 Ultra) 확인: 전면은 시계방향으로 돌리면 180도 뒤집혀 저장돼서
+  // 반시계방향이 맞다. 후면은 아직 확인 전이라 기존 시계방향을 그대로 둔다.
   const rotate = portraitScreen && landscapePhoto;
   const canvas = document.createElement('canvas');
   canvas.width = rotate ? bmp.height : bmp.width;
   canvas.height = rotate ? bmp.width : bmp.height;
   const ctx = canvas.getContext('2d');
-  if (rotate) {
+  if (rotate && state.position === 'front') {
+    ctx.translate(0, canvas.height);
+    ctx.rotate(-Math.PI / 2); // 반시계방향 90도 (전면)
+  } else if (rotate) {
     ctx.translate(canvas.width, 0);
-    ctx.rotate(Math.PI / 2); // 시계방향 90도
+    ctx.rotate(Math.PI / 2); // 시계방향 90도 (후면)
   }
   ctx.drawImage(bmp, 0, 0);
   return canvas;
