@@ -343,5 +343,23 @@ document.querySelectorAll('#tabs button').forEach((b) => {
   b.onclick = () => setMode(b.dataset.mode);
 });
 
+
+// 다른 앱 갔다 돌아오면 미리보기가 죽어 있어서 다시 켠다.
+let restarting = false;
+async function restartPreview() {
+  if (restarting || state.recording || !state.started) return;
+  restarting = true;
+  try { await startPreview(state.position); } catch (e) { /* 다음 복귀 때 다시 시도 */ }
+  restarting = false;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') restartPreview();
+});
+if (Plugins.App) {
+  Plugins.App.addListener('appStateChange', ({ isActive }) => {
+    if (isActive) restartPreview();
+  });
+}
+
 buildGrid();
 setMode('selfie');
