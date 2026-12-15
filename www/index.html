@@ -42,6 +42,9 @@
            font-size: 14px; color: #111; }
   #shoot.rec { background: #e02424; color: #fff; }
   #flip { width: 46px; height: 46px; border-radius: 50%; font-size: 19px; padding: 0; }
+  #mediaRow { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
+  #mediaRow button { padding: 6px 16px; font-size: 13px; border-radius: 999px; }
+  #mediaRow button.on { background: #1d6f42; }
   #tabs { display: flex; gap: 6px; margin-top: 8px; }
   #tabs button { flex: 1; padding: 7px 2px; font-size: 12px; border-radius: 999px; }
   #tabs button.on { background: #1d6f42; }
@@ -67,6 +70,10 @@
 <div class="ui" id="recTime">● 00:00</div>
 <div class="ui panel" id="controls"></div>
 
+<div class="ui" id="mediaRow">
+  <button id="mediaPhoto" class="on">📷 사진</button>
+  <button id="mediaVideo">🎬 동영상</button>
+</div>
 <div class="ui" id="shootRow">
   <img id="thumb" alt="최근 사진" style="visibility:hidden">
   <button id="shoot">촬영</button>

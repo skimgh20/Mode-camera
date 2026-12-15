@@ -46,6 +46,7 @@ const state = {
   recTimer: null,
   started: false,
   busy: false, // 촬영/녹화 전환 중 중복 탭 방지
+  media: 'photo', // photo | video, 모든 모드에서 교체 가능
 };
 
 const $ = (id) => document.getElementById(id);
@@ -97,8 +98,11 @@ function renderControls() {
   } else if (state.mode === 'product') {
     row(`<label>가이드</label><span style="font-size:13px">노란 정사각형 안에 제품을 맞춰봐. 찍으면 정사각형으로 잘려서 저장돼.</span>`);
   }
-  $('shoot').textContent = state.mode === 'vlog' ? (state.recording ? '정지' : '녹화') : '촬영';
-  $('shoot').classList.toggle('rec', state.mode === 'vlog');
+  const video = state.media === 'video';
+  $('shoot').textContent = video ? (state.recording ? '정지' : '녹화') : '촬영';
+  $('shoot').classList.toggle('rec', video);
+  $('mediaPhoto').classList.toggle('on', !video);
+  $('mediaVideo').classList.toggle('on', video);
 }
 
 function applyTint() {
@@ -149,6 +153,7 @@ async function setMode(mode) {
   if (state.recording) { msg('녹화 중에는 모드를 바꿀 수 없어.'); return; }
   if (state.busy) { msg('촬영 중에는 모드를 바꿀 수 없어.'); return; }
   state.mode = mode;
+  state.media = mode === 'vlog' ? 'video' : 'photo';
   document.querySelectorAll('#tabs button').forEach((b) =>
     b.classList.toggle('on', b.dataset.mode === mode));
   $('modeDesc').textContent = MODES[mode].desc;
@@ -351,7 +356,7 @@ $('shoot').onclick = async () => {
   if (state.busy) return;
   state.busy = true;
   try {
-    if (state.mode === 'vlog') { await toggleRecord(); return; }
+    if (state.media === 'video') { await toggleRecord(); return; }
     if (state.mode === 'selfie' && state.timerOn) await countdown(3);
     await capture();
   } catch (e) {
@@ -428,6 +433,9 @@ if (Plugins.App) {
   Plugins.App.addListener('resume', scheduleRestart);
 }
 window.addEventListener('focus', scheduleRestart);
+
+$('mediaPhoto').onclick = () => { if (!state.recording) { state.media = 'photo'; renderControls(); } };
+$('mediaVideo').onclick = () => { if (!state.recording) { state.media = 'video'; renderControls(); } };
 
 buildGrid();
 setMode('selfie');
