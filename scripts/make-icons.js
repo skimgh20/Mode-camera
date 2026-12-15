@@ -4,4 +4,5 @@ const buf=Buffer.from(b64,'base64');
 const dirs=['mipmap-mdpi','mipmap-hdpi','mipmap-xhdpi','mipmap-xxhdpi','mipmap-xxxhdpi'];
 for(const d of dirs){const dir=path.join('android/app/src/main/res',d);fs.mkdirSync(dir,{recursive:true});
 for(const n of ['ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png'])fs.writeFileSync(path.join(dir,n),buf);}
+for(const f of ['android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml','android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml'])try{fs.unlinkSync(f)}catch(e){}
 console.log('icons written');
