@@ -148,55 +148,28 @@ function currentFilter() {
   return f;
 }
 
-// JPEG EXIF 방향(1~8) 읽기. 플러그인이 회전을 안 풀어준 채 주므로 직접 세워야 한다.
-function exifOrientation(base64) {
-  try {
-    const bin = atob(base64.slice(0, 65536));
-    const v = new DataView(Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer);
-    if (v.getUint16(0) !== 0xffd8) return 1;
-    let off = 2;
-    while (off + 4 <= v.byteLength) {
-      const marker = v.getUint16(off);
-      const len = v.getUint16(off + 2);
-      if (marker === 0xffe1 && v.getUint32(off + 4) === 0x45786966) { // Exif
-        const tiff = off + 10;
-        const little = v.getUint16(tiff) === 0x4949;
-        const ifd = tiff + v.getUint32(tiff + 4, little);
-        const count = v.getUint16(ifd, little);
-        for (let i = 0; i < count; i++) {
-          const e = ifd + 2 + i * 12;
-          if (v.getUint16(e, little) === 0x0112) return v.getUint16(e + 8, little) || 1;
-        }
-        return 1;
-      }
-      off += 2 + len;
-    }
-  } catch (e) { /* 못 읽으면 정상 방향으로 취급 */ }
-  return 1;
-}
-
-// EXIF 방향대로 세운 캔버스를 돌려준다 (전면/후면 공통).
+// 찍은 사진을 화면 방향에 맞게 세운 캔버스를 돌려준다.
+// EXIF는 믿지 않는다: 플러그인 기본값(disableExifHeaderStripping=true)은 회전을
+// 안 풀어주고, 전면 카메라 회전값 계산에도 버그가 있어 EXIF가 틀리거나 없을 수 있다.
+// 대신 촬영 시점 화면 방향과 사진 가로세로 비율로 강제 보정한다.
 async function uprightCanvas(base64) {
-  const orient = exifOrientation(base64);
   const blob = await (await fetch('data:image/jpeg;base64,' + base64)).blob();
   let bmp;
-  try { bmp = await createImageBitmap(blob, { imageOrientation: 'none' }); }
+  // EXIF가 제대로 붙은 경우 브라우저가 알아서 세워주게 한다.
+  try { bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
   catch (e) { bmp = await createImageBitmap(blob); }
-  const swap = orient >= 5 && orient <= 8;
+  const portraitScreen = window.innerHeight >= window.innerWidth;
+  const landscapePhoto = bmp.width > bmp.height;
+  // 세로로 들고 찍었는데 사진이 가로로 누워 있으면 90도 돌려 세운다.
+  // 실기기(S25 Ultra 전면) 확인: 누운 사진은 머리 위쪽이 왼쪽이라 시계방향 회전이 맞다.
+  const rotate = portraitScreen && landscapePhoto;
   const canvas = document.createElement('canvas');
-  canvas.width = swap ? bmp.height : bmp.width;
-  canvas.height = swap ? bmp.width : bmp.height;
+  canvas.width = rotate ? bmp.height : bmp.width;
+  canvas.height = rotate ? bmp.width : bmp.height;
   const ctx = canvas.getContext('2d');
-  const w = canvas.width, h = canvas.height;
-  switch (orient) {
-    case 2: ctx.setTransform(-1, 0, 0, 1, w, 0); break;
-    case 3: ctx.setTransform(-1, 0, 0, -1, w, h); break;
-    case 4: ctx.setTransform(1, 0, 0, -1, 0, h); break;
-    case 5: ctx.setTransform(0, 1, 1, 0, 0, 0); break;
-    case 6: ctx.setTransform(0, 1, -1, 0, w, 0); break;
-    case 7: ctx.setTransform(0, -1, -1, 0, w, h); break;
-    case 8: ctx.setTransform(0, -1, 1, 0, 0, h); break;
-    default: break;
+  if (rotate) {
+    ctx.translate(canvas.width, 0);
+    ctx.rotate(Math.PI / 2); // 시계방향 90도
   }
   ctx.drawImage(bmp, 0, 0);
   return canvas;
