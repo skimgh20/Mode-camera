@@ -113,19 +113,26 @@ function applyTint() {
 
 // 미리보기 시작/전환/복귀가 겹치면 stop/start가 엇갈려 죽을 수 있어 한 줄로 세운다.
 let previewChain = Promise.resolve();
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+  ]);
+}
 function startPreview(position) {
   const run = async () => {
     if (!CameraPreview) { msg('카메라 플러그인을 못 찾았어. 앱으로 실행해줘.'); return; }
     state.started = false;
-    try { await CameraPreview.stop(); } catch (e) { /* 처음엔 안 떠 있음 */ }
-    await CameraPreview.start({
+    try { await withTimeout(CameraPreview.stop(), 2000); } catch (e) { /* 처음엔 안 떠 있거나 응답 없음 */ }
+    await new Promise((res) => setTimeout(res, 150));
+    await withTimeout(CameraPreview.start({
       position,
       toBack: true,
       enableZoom: true, // 핀치 줌
       storeToFile: false, // 플러그인이 파일로 저장하지 않게 (저장은 우리 코드만)
       width: window.screen.width,
       height: window.screen.height,
-    });
+    }), 4000);
     state.position = position;
     state.started = true;
     // 재시작하면 플래시 설정이 풀릴 수 있어 다시 적용한다.
@@ -395,29 +402,32 @@ document.querySelectorAll('#tabs button').forEach((b) => {
 
 
 // 다른 앱 갔다 돌아오면 미리보기가 죽어 있어서 다시 켠다.
-let restarting = false;
+let restartTimer = null;
+function scheduleRestart() {
+  if (state.recording || state.busy) return;
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(restartPreview, 400);
+}
 async function restartPreview() {
-  // started가 false여도(권한 허용하고 돌아온 경우 등) 다시 켜본다.
-  if (restarting || state.recording || state.busy) return;
-  restarting = true;
-  try {
-    await startPreview(state.position);
-  } catch (e) {
-    // 카메라가 아직 안 풀렸을 수 있어 잠깐 뒤 한 번 더 시도한다.
-    await new Promise((res) => setTimeout(res, 600));
-    try { await startPreview(state.position); } catch (e2) { /* 다음 복귀 때 다시 시도 */ }
-  } finally {
-    restarting = false;
+  if (state.recording || state.busy) return;
+  const delays = [0, 600, 1200, 2000, 3000];
+  for (const d of delays) {
+    if (d) await new Promise((res) => setTimeout(res, d));
+    try { await startPreview(state.position); return; }
+    catch (e) { /* 다음 간격에 다시 시도 */ }
   }
+  msg('카메라를 다시 못 켰어. 모드를 바꿔보거나 앱을 다시 열어줘.');
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') restartPreview();
+  if (document.visibilityState === 'visible') scheduleRestart();
 });
 if (Plugins.App) {
   Plugins.App.addListener('appStateChange', ({ isActive }) => {
-    if (isActive) restartPreview();
+    if (isActive) scheduleRestart();
   });
+  Plugins.App.addListener('resume', scheduleRestart);
 }
+window.addEventListener('focus', scheduleRestart);
 
 buildGrid();
 setMode('selfie');
