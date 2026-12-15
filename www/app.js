@@ -90,9 +90,9 @@ function renderControls() {
       applyTint();
     };
   } else if (state.mode === 'vlog') {
-    row(`<label>영상</label><span style="font-size:16px">아래 빨간 버튼을 누르면 녹화 시작, 다시 누르면 저장돼.</span>`);
+    row(`<label>영상</label><span style="font-size:13px">아래 빨간 버튼을 누르면 녹화 시작, 다시 누르면 저장돼.</span>`);
   } else if (state.mode === 'product') {
-    row(`<label>가이드</label><span style="font-size:16px">노란 정사각형 안에 제품을 맞춰봐. 찍으면 정사각형으로 잘려서 저장돼.</span>`);
+    row(`<label>가이드</label><span style="font-size:13px">노란 정사각형 안에 제품을 맞춰봐. 찍으면 정사각형으로 잘려서 저장돼.</span>`);
   }
   $('shoot').textContent = state.mode === 'vlog' ? (state.recording ? '정지' : '녹화') : '촬영';
   $('shoot').classList.toggle('rec', state.mode === 'vlog');
