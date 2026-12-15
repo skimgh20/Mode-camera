@@ -1,6 +1,6 @@
 'use strict';
 
-// 부가 카메라: Capacitor + @capacitor-community/camera-preview
+// 까망카메라: Capacitor + @capacitor-community/camera-preview
 // 미리보기는 웹뷰 뒤(toBack)에 뜨고, 필터/줌/밝기는 찍은 사진을 캔버스로 보정해 저장한다.
 const Plugins = (window.Capacitor && window.Capacitor.Plugins) || {};
 const CameraPreview = Plugins.CameraPreview;
