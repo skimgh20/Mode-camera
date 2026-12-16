@@ -470,24 +470,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setupOrientation() {
-        orientationListener = object : OrientationEventListener(this) {
-            override fun onOrientationChanged(orientation: Int) {
-                if (orientation == ORIENTATION_UNKNOWN) return
-                val rotation = when {
-                    orientation >= 315 || orientation < 45 -> Surface.ROTATION_0
-                    orientation < 135 -> Surface.ROTATION_270
-                    orientation < 225 -> Surface.ROTATION_180
-                    else -> Surface.ROTATION_90
-                }
-                if (imageCapture?.targetRotation != rotation) {
-                    imageCapture?.targetRotation = rotation
-                }
-                if (videoCapture?.targetRotation != rotation) {
-                    videoCapture?.targetRotation = rotation
-                }
-            }
+        // 방향 센서 매핑은 전면/후면이 달라 틀리기 쉬워서, 화면 회전값을 그대로 쓴다.
+        // 세로로 들고 찍으면 ROTATION_0이라 CameraX가 알아서 바로 세워 저장한다.
+        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.rotation ?: Surface.ROTATION_0
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.rotation
         }
-        orientationListener?.enable()
+        imageCapture?.targetRotation = rotation
+        videoCapture?.targetRotation = rotation
     }
 
     // ------------------------------------------------------------ 카메라 바인딩
@@ -570,6 +562,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        setupOrientation()
         applyFlash()
         if (mode == Mode.CONCERT) {
             applyZoom(1f + zoomSeek.progress / 10f)
