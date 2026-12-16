@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -482,6 +483,13 @@ class MainActivity : ComponentActivity() {
         videoCapture?.targetRotation = rotation
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // 가로/세로로 돌려도 화면이 재생성되지 않으므로, 촬영 방향을 여기서 다시 맞춘다.
+        // 안 하면 콘서트·브이로그처럼 가로로 찍을 때 사진/영상이 옆으로 저장된다.
+        setupOrientation()
+    }
+
     // ------------------------------------------------------------ 카메라 바인딩
 
     private fun startCamera() {
@@ -655,6 +663,7 @@ class MainActivity : ComponentActivity() {
      * - 일반: MediaStore 갤러리에 저장 (방향은 CameraX가 정상으로 저장)
      */
     private fun takePhoto() {
+        setupOrientation()
         val capture = imageCapture
         if (capture == null) {
             busy = false
@@ -969,6 +978,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startRecording(capture: VideoCapture<Recorder>) {
+        setupOrientation()
         val isVideoCaptureIntent = captureIntentAction == MediaStore.ACTION_VIDEO_CAPTURE
         val pending = if (isVideoCaptureIntent && callerOutputUri != null) {
             // 호출 앱 Uri에는 직접 녹화할 수 없어 임시 파일에 녹화 후 복사한다.
