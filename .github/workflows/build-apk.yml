@@ -21,6 +21,7 @@ jobs:
           gradle-version: "8.9"
       - name: Build debug APK
         run: |
+          node scripts/make-icons.js
           gradle wrapper --gradle-version 8.9
           ./gradlew assembleDebug
       - name: Upload APK
